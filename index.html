@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f4f6f8">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob:; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'">
+<title>句间 · 本地字幕校时台</title>
+<meta name="description" content="在浏览器里预览本地视频，校准 SRT 和 WebVTT 字幕。支持整轨平移、两点校时、逐句编辑、重叠检查和导出。文件留在本机。">
+<link rel="icon" href="src/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="src/app.css">
+<script src="src/subtitles.js" defer></script>
+<script src="src/sample.js" defer></script>
+<script src="src/icons.js" defer></script>
+<script src="src/timeline.js" defer></script>
+<script src="src/app.js" defer></script>
+</head>
+<body>
+<a href="#work" class="skip">直接编辑字幕</a>
+<header>
+ <div class="wrap bar">
+  <div class="brand"><img src="src/mark.svg" width="34" height="34" alt=""><h1>句间</h1></div>
+  <div class="file"><span id="fileLabel">过岬.srt</span><span id="sampleTag">示例</span><span id="dirty" hidden>未导出</span></div>
+  <div class="utilities">
+   <div class="undo-pair">
+    <button id="undo" type="button" class="icon" title="撤销上一步" aria-label="撤销上一步" disabled data-i="undo"></button>
+    <button id="redo" type="button" class="icon" title="重做" aria-label="重做" disabled data-i="redo"></button>
+   </div>
+   <button id="help" type="button" class="icon" title="操作说明与快捷键" aria-label="操作说明与快捷键" data-i="help"></button>
+   <button id="open" type="button" class="secondary" data-i="open">导入</button>
+   <button id="save" type="button" class="primary" data-i="save">导出<span class="wide">字幕</span></button>
+  </div>
+ </div>
+</header>
+<p class="no-js wrap">启用 JavaScript 后可在本机校对字幕。<a href="examples/coast.srt" download>下载示例字幕</a></p>
+<main id="work" class="wrap work" tabindex="-1">
+ <div class="stage">
+  <section aria-label="视频和字幕预览" class="player">
+   <div id="screen" class="screen">
+    <video id="video" muted playsinline preload="metadata" poster="media/coast.jpg" src="media/coast.mp4" aria-label="过岬，内置无声动画" aria-describedby="previewHelp"></video>
+    <div id="emptyVideo" hidden><span data-i="film"></span><p>还没有选择视频</p><small>可以先按字幕时间预览，也可以加入本地视频。</small></div>
+    <button id="surface" class="surface" aria-label="播放或暂停预览" type="button"></button>
+    <div id="overlay" dir="auto"><span id="caption"></span></div>
+    <span id="previewHelp" class="sr">在下方控制区播放。字幕文本按当前时间显示，完整文字可在字幕列表中阅读。</span>
+   </div>
+   <div class="transport">
+    <button id="prev" type="button" class="icon" aria-label="上一句" title="上一句" data-i="prev"></button>
+    <button id="play" type="button" class="play" aria-label="播放" title="播放或暂停 · 空格键" data-i="play"></button>
+    <button id="next" type="button" class="icon" aria-label="下一句" title="下一句" data-i="next"></button>
+    <div class="counter"><span id="now">00:00.000</span><span class="slash">/</span><span id="duration">00:24.000</span></div>
+    <div class="transport-right">
+     <label class="speed"><span class="sr">播放速度</span><select id="speed" aria-label="播放速度"><option value=".5">0.5×</option><option value=".75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>
+     <button class="icon" id="audio" data-i="mute" type="button" aria-label="开启视频声音" title="内置样片无声" disabled></button>
+     <button class="icon" id="cc" data-i="cc" type="button" aria-label="显示字幕" title="显示字幕" aria-pressed="true"></button>
+     <button class="icon" id="expand" data-i="expand" type="button" aria-label="放大预览" title="放大预览"></button>
+    </div>
+   </div>
+   <div class="trackbar">
+    <div id="rail">
+     <canvas id="timeline" width="780" height="74" aria-hidden="true"></canvas>
+     <div id="needle" aria-hidden="true"></div>
+     <input type="range" id="seek" min="0" max="24000" step="1" value="0" aria-label="预览进度" aria-valuetext="00:00.000">
+    </div>
+    <button type="button" id="viewSpan" class="icon" title="在整轨与选段间切换" data-i="zoom" aria-label="放大时间轴" aria-pressed="false"></button>
+   </div>
+   <div class="source">
+    <button id="pickMedia" type="button" data-i="film"><span id="mediaName">过岬 · 内置无声样片</span><span class="swap" data-i="swap"></span></button>
+    <button id="sync" type="button" class="small" data-i="adjust">批量校时</button>
+   </div>
+  </section>
+ </div>
+ <section class="edit" id="editor" aria-labelledby="editorTitle">
+  <div class="blockhead">
+   <h2 id="editorTitle">编辑第 <span id="index">1</span> 句</h2>
+   <div class="actions">
+    <button type="button" id="split" data-i="split" title="按当前画面时间分割所选句">拆分</button>
+    <button type="button" id="merge" data-i="merge" title="与下一句合并">合并</button>
+    <button type="button" id="remove" class="icon" aria-label="删除所选字幕" title="删除所选字幕" data-i="trash"></button>
+   </div>
+  </div>
+  <div class="times">
+   <label for="start">开始</label><div class="timebox"><input id="start" autocorrect="off" aria-describedby="fieldError" autocomplete="off" spellcheck="false"><button data-i="in" id="markIn" class="icon" type="button" aria-label="用当前画面设为开始" title="用当前画面设为开始"></button></div>
+   <span class="separator" aria-hidden="true">—</span>
+   <label for="end">结束</label><div class="timebox"><input id="end" autocorrect="off" aria-describedby="fieldError" autocomplete="off" spellcheck="false"><button data-i="out" id="markOut" class="icon" type="button" aria-label="用当前画面设为结束" title="用当前画面设为结束"></button></div>
+   <span class="length" id="length"></span>
+  </div>
+  <label for="text" class="sr">编辑这句字幕</label><textarea id="text" rows="2" autocorrect="off" spellcheck="false" dir="auto" aria-describedby="fieldError"></textarea>
+  <p role="alert" id="fieldError" class="error"></p>
+  <div class="beneath"><button type="button" id="audition" data-i="audition">预演这句</button><span id="textMeter" aria-live="off"></span><button type="button" id="revert" hidden>还原这句</button><button type="button" id="apply" disabled>应用修改</button></div>
+ </section>
+ <section class="sheet" aria-labelledby="sheetTitle">
+  <div class="sheethead">
+   <h2 id="sheetTitle">字幕 <span id="count">8</span></h2>
+   <button id="audit" type="button" data-i="check">检查<span id="issues"></span></button>
+   <button id="add" type="button" data-i="plus">加一句</button>
+  </div>
+  <div class="find">
+   <span data-i="search"></span><label for="search" class="sr">查找字幕</label><input id="search" type="search" placeholder="查找字幕" autocomplete="off" maxlength="120"><kbd aria-hidden="true">/</kbd>
+  </div>
+  <div class="results" id="resultBar" hidden><span id="resultCount"></span><button id="clear" type="button">全部字幕</button></div>
+  <ol id="list" aria-label="逐句字幕"></ol>
+  <div class="pager" id="pager" hidden><button id="earlier" type="button">上一页</button><span id="pageNo"></span><button id="later" type="button">下一页</button></div>
+  <p id="none" hidden>没有匹配的字幕。</p>
+ </section>
+</main>
+<footer class="wrap"><span data-i="lock">文件仅在本机处理</span><span>刷新前记得导出</span><button type="button" id="reset">重新打开示例</button></footer>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="drop" hidden><div data-i="open">松开以选择字幕或视频</div></div>
+
+<dialog id="importBox" aria-labelledby="importTitle">
+ <div class="dialog-head"><h2 id="importTitle">打开本地文件</h2><button type="button" class="icon" data-close data-i="close" aria-label="关闭"></button></div>
+ <p>可以只换视频，保留当前字幕。只换字幕时会保留你选过的视频，并移除内置样片。</p>
+ <label for="subs" class="form-label">字幕 · SRT 或 WebVTT</label>
+ <input type="file" id="subs" accept=".srt,.vtt,.webvtt">
+ <label for="encoding" class="form-label">文字编码</label>
+ <select id="encoding"><option value="auto">自动 · UTF-8 或有字节标记的 UTF-16</option><option value="gb18030">GB18030 · 旧版简体中文</option><option value="utf-16le">UTF-16 LE</option><option value="utf-16be">UTF-16 BE</option></select>
+ <label for="media" class="form-label">视频 · 当前浏览器支持的格式</label>
+ <input type="file" id="media" accept="video/*,.m4v,.mov,.mkv,.webm">
+ <label class="tick" id="freshChoice" hidden><input id="fresh" type="checkbox">从空白字幕开始，移除当前字幕</label>
+ <p id="picked" class="hint"></p>
+ <p role="alert" class="error" id="importError"></p>
+ <div class="dialog-foot"><button type="button" data-close>取消</button><button type="button" id="load" class="primary">打开文件</button></div>
+</dialog>
+<dialog id="syncBox" aria-labelledby="syncTitle">
+ <div class="dialog-head"><h2 id="syncTitle">批量校时</h2><button type="button" class="icon" data-close data-i="close" aria-label="关闭"></button></div>
+ <fieldset class="switch">
+  <legend class="sr">校时方法</legend>
+  <label><input type="radio" name="method" value="shift" checked><span>整体平移</span></label>
+  <label><input type="radio" name="method" value="fit"><span>两点校准</span></label>
+ </fieldset>
+ <div id="shiftPane">
+  <label class="form-label" for="offset">偏移秒数</label>
+  <div class="offsets"><button id="minus" type="button" aria-label="提前 0.1 秒">−0.1</button><input id="offset" spellcheck="false" autocomplete="off" value="+0.500" aria-describedby="offsetTip"><button id="plus" type="button" aria-label="延后 0.1 秒">+0.1</button></div>
+  <p class="hint" id="offsetTip">正数让字幕更晚出现，负数让字幕提前。不会裁掉负时间。</p>
+ </div>
+ <div id="fitPane" hidden>
+  <p>在两处已知画面填入字幕原时间和应当出现的时间。其余时间会按相同比例拉伸或压缩。</p>
+  <div class="anchors">
+   <div></div><span>原时间</span><span>目标时间</span><div></div>
+   <span>①</span><input id="a" aria-label="第一处原时间"><input id="b" aria-label="第一处目标时间"><button type="button" class="icon" id="setB" data-i="in" title="用当前画面作第一处目标" aria-label="用当前画面作第一处目标"></button>
+   <span>②</span><input id="c" aria-label="第二处原时间"><input id="d" aria-label="第二处目标时间"><button type="button" class="icon" id="setD" data-i="out" title="用当前画面作第二处目标" aria-label="用当前画面作第二处目标"></button>
+  </div>
+ </div>
+ <label class="form-label" for="range">应用范围</label>
+ <select id="range"><option value="all">全部字幕</option><option value="one">仅当前这句</option><option value="rest">从当前句到最后一句</option><option value="custom">指定起止句</option></select>
+ <div class="fromTo" hidden id="fromTo"><label>第 <input id="first" type="number" min="1" step="1"> 句</label><span>至</span><label>第 <input id="last" type="number" min="1" step="1"> 句</label></div>
+ <div class="estimate" id="estimate" aria-live="polite"></div>
+ <p id="syncError" class="error" role="alert"></p>
+ <div class="dialog-foot"><button type="button" data-close>取消</button><button type="button" id="doSync" class="primary">应用校时</button></div>
+</dialog>
+<dialog id="saveBox" aria-labelledby="saveTitle">
+ <div class="dialog-head"><h2 id="saveTitle">导出字幕</h2><button type="button" class="icon" data-close data-i="close" aria-label="关闭"></button></div>
+ <label class="form-label" for="format">文件格式</label>
+ <select id="format"><option value="srt">SubRip · SRT</option><option value="vtt">WebVTT · VTT</option></select>
+ <label class="tick" id="bomRow"><input type="checkbox" id="bom">为旧版播放器添加 UTF-8 字节标记</label>
+ <label class="tick warn" id="lossRow" hidden><input type="checkbox" id="loss">我知道 SRT 不会保留 WebVTT 标识、注释、文件头和布局设置</label>
+ <p id="fileHint" class="hint"></p>
+ <pre id="example" dir="auto" tabindex="0" role="region" aria-label="字幕文件预览"></pre>
+ <p id="saveError" class="error" role="alert"></p>
+ <div class="dialog-foot"><button type="button" data-close>取消</button><button type="button" id="download" data-i="save" class="primary">下载副本</button></div>
+</dialog>
+<dialog id="auditBox" aria-labelledby="auditTitle">
+ <div class="dialog-head"><h2 id="auditTitle">时间检查</h2><button type="button" class="icon" data-close data-i="close" aria-label="关闭"></button></div>
+ <p id="report"></p>
+ <div class="report-actions"><button type="button" class="secondary" id="sort">按开始时间排序</button><button type="button" class="secondary" id="trim">排序并缩短重叠段</button></div>
+ <p class="hint" id="auditTip">修剪会把前一句的结束时间移到下一句的开始。多人对白可保留重叠。所有改动都能撤销。</p>
+ <p class="error" id="auditError" role="alert"></p>
+ <div class="dialog-foot"><button type="button" data-close>关闭</button><button type="button" class="primary" id="filter">只看有问题的句子</button></div>
+</dialog>
+<dialog id="helpBox" aria-labelledby="helpTitle">
+ <div class="dialog-head"><h2 id="helpTitle">使用句间</h2><button type="button" class="icon" data-close data-i="close" aria-label="关闭"></button></div>
+ <p>打开自己的字幕或视频，也可以把两个文件一起拖进窗口。仅在当前标签页处理，刷新或切换字幕文件会清空编辑历史。字幕上限 4 MiB、20,000 句，时间小于 100 小时。</p>
+ <h3>逐句对齐</h3>
+ <p>点选一句，拖动时间轴。用时间框旁的取点按钮记录画面时间。拆分时，先把指针移到这句中间，再把光标放在文字切口。未指定切口会按时间比例拆分。</p>
+ <p>预览仅显示普通文字，重叠时至多显示最近三句，样式、位置和注释不在画面中模拟。逐字时间戳暂不支持。导出会保留正文标记，不会把字幕压入视频。</p>
+ <h3>键盘</h3>
+ <dl><dt>播放或暂停</dt><dd><kbd>空格</kbd></dd><dt>前后移动 0.1 秒</dt><dd><kbd>←</kbd> <kbd>→</kbd></dd><dt>上一句 / 下一句</dt><dd><kbd>[</kbd> <kbd>]</kbd></dd><dt>查找文字</dt><dd><kbd>/</kbd></dd><dt>撤销 / 重做</dt><dd><kbd>⌘ / Ctrl</kbd> + <kbd>Z / ⇧ Z</kbd></dd><dt>应用这句</dt><dd><kbd>⌘ / Ctrl</kbd> + <kbd>Enter</kbd></dd><dt>导出</dt><dd><kbd>⌘ / Ctrl</kbd> + <kbd>S</kbd></dd></dl>
+ <p class="hint">文本框内保留系统编辑快捷键。样片《过岬》为本工具制作的无声动画。</p>
+ <div class="dialog-foot"><a href="examples/coast.srt" download="过岬.srt">下载示例字幕</a><button type="button" class="primary" data-close>明白了</button></div>
+</dialog>
+<dialog id="confirmBox" aria-labelledby="confirmTitle">
+ <div class="dialog-head"><h2 id="confirmTitle">替换当前字幕？</h2></div>
+ <p id="confirmNote">有修改尚未导出。替换后无法恢复当前字幕与编辑历史。</p>
+ <div class="dialog-foot"><button type="button" data-close autofocus>先保留</button><button type="button" id="confirm" class="danger">继续替换</button></div>
+</dialog>
+</body>
+</html>

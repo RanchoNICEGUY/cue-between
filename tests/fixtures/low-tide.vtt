@@ -1,0 +1,27 @@
+WEBVTT Low tide
+
+NOTE Keep the speaker near the waterline.
+
+STYLE
+::cue(.shore) { color: #ffffcc; }
+
+REGION
+id:inlet
+width:85%
+lines:3
+
+NOTE A short pause before the first line.
+
+drift-1
+00:00:00.150 --> 00:00:02.625 region:inlet align:start
+<v Guide>There is a <c.shore>white shell</c> here.</v>
+Listen for the water.
+
+NOTE
+The wind fades here.
+
+drift-2
+00:00:02.625 --> 00:00:05.000 line:80% position:50% size:75%
+<i>One turn</i> &amp; the whole bay comes into view.
+
+NOTE End of the walk.
